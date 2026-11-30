@@ -40,7 +40,12 @@ enabled by default on Ubuntu. On a stock (non-Ubuntu) GNOME, install the
 | type | filter the list (prefix matches first, then anything containing the text) |
 | **↑ / ↓**, PgUp/PgDn | move the highlight |
 | **Shift+Enter** | use exactly what you typed (e.g. a new project whose name is part of an existing one) |
-| **Esc** / close | keep the previous project |
+| **Esc** | clear what you typed; with nothing typed, keep the previous project and close |
+| close button | keep the previous project |
+
+If the popup appears while you're in the middle of typing somewhere else, those keystrokes
+(including Enter) are ignored until you pause for about 0.7 s, and the popup says so.
+Then type your answer as usual. If something slips through anyway, press Esc to clear it.
 
 Typing a name that doesn't exist offers **+ New project: "…"**. The **Stop tracking**
 button turns tracking off (see below).

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from datetime import datetime
 from typing import Callable, Optional
 
@@ -21,6 +22,10 @@ for _ns in ("AyatanaAppIndicator3", "AppIndicator3"):
         break
     except (ValueError, ImportError, KeyError):
         continue
+
+# Keys that arrive with less than this gap between them right after the popup appears
+# are treated as typing meant for another window and dropped.
+TYPING_PAUSE_SECONDS = 0.7
 
 APP_ICON = "preferences-system-time-symbolic"
 ICON_ACTIVE = "preferences-system-time-symbolic"
@@ -189,6 +194,10 @@ class PromptWindow(Gtk.Window):
         self.on_answer = on_answer
         self.on_stop = on_stop
         self.default = prompt.default
+        # Typing guard: until there's a pause in typing, keystrokes are assumed to be
+        # meant for whatever window you were typing in when the popup appeared.
+        self._guarding = True
+        self._last_key_at = time.monotonic()
         self.set_icon_name(APP_ICON)
         self.set_keep_above(True)
         self.stick()
@@ -224,11 +233,19 @@ class PromptWindow(Gtk.Window):
             self.picker.tab_target = self.away_picker.entry
         box.pack_start(self.picker, True, True, 0)
 
+        self.guard_label = Gtk.Label(xalign=0)
+        self.guard_label.set_markup("<small><i>Ignoring typing that was already in progress "
+                                    "\u2014 pause briefly, then type your answer.</i></small>")
+        self.guard_label.set_no_show_all(True)
+        self.guard_label.set_line_wrap(True)
+        self.guard_label.set_max_width_chars(50)
+        box.pack_start(self.guard_label, False, False, 0)
+
         hint = Gtk.Label(xalign=0)
         hint.set_line_wrap(True)
         keep = f"keep “{GLib.markup_escape_text(prompt.default)}”" if prompt.default else "dismiss"
         hint.set_markup("<small>Enter: highlighted project · ↑↓: move · "
-                        f"Shift+Enter: exactly what you typed · Esc: {keep}</small>")
+                        f"Shift+Enter: exactly what you typed · Esc: clear text, then {keep}</small>")
         hint.get_style_context().add_class("dim-label")
         box.pack_start(hint, False, False, 0)
 
@@ -274,9 +291,30 @@ class PromptWindow(Gtk.Window):
 
     def _on_key(self, _w, ev):
         if ev.keyval == Gdk.KEY_Escape:
-            self._keep_previous()
+            self._escape()
             return True
+        if self._guarding:
+            now = time.monotonic()
+            if now - self._last_key_at < TYPING_PAUSE_SECONDS:
+                # Still part of a typing burst that started elsewhere: drop it.
+                self._last_key_at = now
+                self.guard_label.show()
+                return True
+            self._guarding = False
+            self.guard_label.hide()
         return False
+
+    def _escape(self):
+        """Esc clears typed text first (focused box first); with nothing typed, it keeps
+        the previous project and closes."""
+        pickers = [p for p in (self.picker, self.away_picker) if p is not None]
+        pickers.sort(key=lambda p: not p.entry.has_focus())
+        for p in pickers:
+            if p.entry.get_text():
+                p.entry.set_text("")
+                p.entry.grab_focus()
+                return
+        self._keep_previous()
 
     def _on_delete(self, *_):
         self._keep_previous()
