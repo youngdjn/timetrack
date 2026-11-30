@@ -11,6 +11,8 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
 
+from .manual import describe, describe_overlaps, parse_block  # noqa: E402
+
 _Indicator = None
 for _ns in ("AyatanaAppIndicator3", "AppIndicator3"):
     try:
@@ -50,6 +52,7 @@ class ProjectPicker(Gtk.Box):
         self.projects = projects
         self.none_label = none_label
         self.on_activate = on_activate
+        self.tab_target = None  # widget that Tab jumps to from the entry
         self.default = default  # highlighted while the entry is empty
 
         self.entry = Gtk.Entry()
@@ -66,6 +69,8 @@ class ProjectPicker(Gtk.Box):
         self.listbox = Gtk.ListBox()
         self.listbox.set_selection_mode(Gtk.SelectionMode.BROWSE)
         self.listbox.set_activate_on_single_click(True)
+        # Keep Tab moving between text fields; the list is driven by Up/Down from the entry.
+        self.listbox.set_can_focus(False)
         self.listbox.connect("row-activated", self._on_row_activated)
         sw = Gtk.ScrolledWindow()
         sw.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
@@ -80,6 +85,7 @@ class ProjectPicker(Gtk.Box):
     # Each row stores ("project", name) | ("new", name) | ("none", None).
     def _add_row(self, kind: str, value: Optional[str], label: str, italic=False):
         row = Gtk.ListBoxRow()
+        row.set_can_focus(False)
         row.kind, row.value = kind, value
         lab = Gtk.Label(label=label, xalign=0)
         lab.set_ellipsize(Pango.EllipsizeMode.END)
@@ -136,6 +142,9 @@ class ProjectPicker(Gtk.Box):
             return True
         if key in (Gdk.KEY_Up, Gdk.KEY_KP_Up):
             self._move(-1)
+            return True
+        if key == Gdk.KEY_Tab and self.tab_target is not None:
+            self.tab_target.grab_focus()
             return True
         if key in (Gdk.KEY_Page_Down,):
             self._move(8)
@@ -210,6 +219,9 @@ class PromptWindow(Gtk.Window):
         title.set_markup("<b>What are you working on?</b>")
         box.pack_start(title, False, False, 0)
         self.picker = ProjectPicker(projects, prompt.default, None, self._submit)
+        if self.away_picker:
+            self.away_picker.tab_target = self.picker.entry
+            self.picker.tab_target = self.away_picker.entry
         box.pack_start(self.picker, True, True, 0)
 
         hint = Gtk.Label(xalign=0)
@@ -275,6 +287,106 @@ class PromptWindow(Gtk.Window):
             self._finish()
 
 
+class AddBlockWindow(Gtk.Window):
+    """Form for adding a block of time to the log by hand."""
+
+    def __init__(self, app, projects: list[str], default: Optional[str],
+                 check: Callable[[float, float], list],
+                 on_add: Callable[[str, float, float], None]):
+        super().__init__(application=app, title="Add time block")
+        self.check, self.on_add = check, on_add
+        self.set_icon_name(APP_ICON)
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.set_default_size(420, -1)
+        self.connect("key-press-event", self._on_key)
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        box.set_border_width(14)
+        self.add(box)
+
+        title = Gtk.Label(xalign=0)
+        title.set_markup("<b>Project</b>")
+        box.pack_start(title, False, False, 0)
+        self.picker = ProjectPicker(projects, default, None, self._submit, list_height=150)
+        box.pack_start(self.picker, True, True, 0)
+
+        grid = Gtk.Grid(column_spacing=8, row_spacing=4)
+        self.date = Gtk.Entry(text=datetime.now().strftime("%Y-%m-%d"), width_chars=11)
+        self.start = Gtk.Entry(placeholder_text="09:00", width_chars=7)
+        self.end = Gtk.Entry(placeholder_text="10:30 or 45m", width_chars=12)
+        for col, (label, widget) in enumerate([("Date", self.date), ("Start", self.start),
+                                               ("End or duration", self.end)]):
+            grid.attach(Gtk.Label(label=label, xalign=0), col, 0, 1, 1)
+            grid.attach(widget, col, 1, 1, 1)
+            widget.connect("changed", lambda *_: self._validate())
+            widget.connect("activate", lambda *_: self._submit())
+        box.pack_start(grid, False, False, 4)
+        self.picker.tab_target = self.date
+
+        self.status = Gtk.Label(xalign=0)
+        self.status.set_line_wrap(True)
+        self.status.set_max_width_chars(50)
+        box.pack_start(self.status, False, False, 0)
+
+        buttons = Gtk.Box(spacing=6)
+        cancel = Gtk.Button(label="Cancel")
+        cancel.connect("clicked", lambda *_: self.destroy())
+        self.add_button = Gtk.Button(label="Add")
+        self.add_button.get_style_context().add_class("suggested-action")
+        self.add_button.connect("clicked", lambda *_: self._submit())
+        buttons.pack_end(self.add_button, False, False, 0)
+        buttons.pack_end(cancel, False, False, 0)
+        box.pack_start(buttons, False, False, 0)
+
+        self._validate()
+        self.show_all()
+        self.picker.entry.grab_focus()
+        self.present()
+
+    def _block(self):
+        if not self.start.get_text().strip() or not self.end.get_text().strip():
+            return None, "Enter a start time and an end time (or a duration)."
+        try:
+            return parse_block(self.start.get_text(), self.end.get_text(),
+                               self.date.get_text()), None
+        except ValueError as e:
+            msg = str(e)
+            return None, msg[:1].upper() + msg[1:] + "."
+
+    def _validate(self):
+        block, err = self._block()
+        if err:
+            self.status.set_markup(f"<small>{GLib.markup_escape_text(err)}</small>")
+            self.add_button.set_sensitive(False)
+            return None
+        text = GLib.markup_escape_text(describe(*block))
+        clash = self.check(*block)
+        if clash:
+            warn = GLib.markup_escape_text("Warning: this " + describe_overlaps(clash) + ".")
+            text += f"\n<span foreground='#c4630f'>{warn}</span>"
+        self.status.set_markup(f"<small>{text}</small>")
+        self.add_button.set_sensitive(True)
+        return block
+
+    def _submit(self):
+        project = self.picker.value()
+        if not project:
+            self.picker.entry.grab_focus()
+            return
+        block = self._validate()
+        if block is None:
+            (self.start if not self.start.get_text().strip() else self.end).grab_focus()
+            return
+        self.destroy()
+        self.on_add(project, *block)
+
+    def _on_key(self, _w, ev):
+        if ev.keyval == Gdk.KEY_Escape:
+            self.destroy()
+            return True
+        return False
+
+
 class ReportWindow(Gtk.Window):
     def __init__(self, app, make_text: Callable[[str], str]):
         super().__init__(application=app, title="Timetrack report")
@@ -330,7 +442,8 @@ class Tray:
         self.toggle_item.connect("activate", lambda *_: actions["toggle"]())
         menu.append(self.toggle_item)
         menu.append(Gtk.SeparatorMenuItem())
-        for label, key in [("Report…", "report"), ("Open log file", "open_log"),
+        for label, key in [("Add time block…", "add_block"), ("Report…", "report"),
+                           ("Open log file", "open_log"),
                            ("Edit settings", "open_config")]:
             item = Gtk.MenuItem(label=label)
             item.connect("activate", lambda _i, k=key: actions[k]())

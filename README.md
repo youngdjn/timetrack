@@ -62,6 +62,25 @@ When you answer, the new entry starts at that moment. With `offer_to_log_away_ti
 log the time from then until your answer to a project (e.g. a meeting). Leave it on
 *Don't log away time* to drop it.
 
+### Adding time by hand
+
+For time you forgot to track (or worked away from the computer), use **Add time block…**
+in the tray menu, or run `timetrack add` with no arguments, to open a form. Pick a
+project (same type-to-filter list as the popup), a date, a start time, and an end time
+*or* a duration like `45m`, `1h` or `1h30m`. Tab moves between fields.
+
+From the command line:
+
+```bash
+timetrack add "Budget review" 09:00 10:30
+timetrack add Meeting 14:00 45m yesterday
+timetrack add Fieldwork 08:00 16:30 2026-11-27
+```
+
+An end time earlier than the start is taken to be after midnight. Both the form and the
+CLI warn you if the block overlaps time that's already logged, but still add it. Edit the
+CSV if you need to fix up overlaps.
+
 ### Turning it on/off
 
 Use the tray menu (**Stop tracking** / **Resume tracking**), the **Stop tracking** button in
@@ -75,13 +94,16 @@ you right away.
 timetrack                 start the background tracker (done automatically at login)
 timetrack on | off | toggle
 timetrack ask             show the prompt now
+timetrack add             open the "Add time block" form
+timetrack add PROJECT START END [DATE]
+                          log a block by hand (END = HH:MM or a duration like 45m)
 timetrack status          on/off, current project, time until next prompt
 timetrack report [PERIOD] totals per project; PERIOD = today (default) | yesterday |
                           week | lastweek | month | all | YYYY-MM-DD | YYYY-MM-DD..YYYY-MM-DD
 timetrack quit            stop the tracker until next login (on/off mode is kept)
 ```
 
-The tray menu also has **Report…**, **Open log file** and **Edit settings**.
+The tray menu also has **Add time block…**, **Report…**, **Open log file** and **Edit settings**.
 
 ## Configuration
 

@@ -25,6 +25,10 @@ Commands:
   toggle           switch between on and off
   ask              show the "what are you working on?" prompt now
   status           show whether tracking is on and the current project
+  add              open the "Add time block" form
+  add PROJECT START END [DATE]
+                   log a block of time by hand, e.g. add Meeting 14:00 15:30
+                   (END may be a duration like 45m; DATE defaults to today)
   report [PERIOD]  total time per project; PERIOD = {PERIOD_HELP}
                    (default: today)
   quit             stop the background tracker (it restarts at next login)
@@ -43,6 +47,33 @@ def _report(args) -> int:
     return 0
 
 
+def _add(args) -> int:
+    from .manual import ADD_HELP, describe, describe_overlaps, overlaps, parse_block
+    if args[:1] in (["-h"], ["--help"]):
+        print(ADD_HELP, end="")
+        return 0
+    if len(args) not in (3, 4):
+        print(ADD_HELP, end="", file=sys.stderr)
+        return 2
+    project = args[0].strip()
+    if not project:
+        print("timetrack: project name can't be empty", file=sys.stderr)
+        return 2
+    try:
+        start, end = parse_block(args[1], args[2], args[3] if len(args) == 4 else "today")
+    except ValueError as e:
+        print(f"timetrack: {e}", file=sys.stderr)
+        return 2
+    log = TimeLog(ConfigWatcher(CONFIG_FILE).get().log_path)
+    clash = overlaps(log, start, end, StateStore(STATE_FILE))
+    log.append(start, end, project)
+    print(f"Added {project}: {describe(start, end)}")
+    if clash:
+        print(f"Warning: this {describe_overlaps(clash)}. "
+              "Edit the log file if that's not what you want.")
+    return 0
+
+
 def main(argv=None) -> int:
     argv = list(sys.argv if argv is None else argv)
     args = argv[1:]
@@ -55,7 +86,9 @@ def main(argv=None) -> int:
         return 0
     if cmd == "report":
         return _report(args[1:])
-    if cmd not in ("run", "on", "off", "toggle", "ask", "status", "quit"):
+    if cmd == "add" and len(args) > 1:
+        return _add(args[1:])
+    if cmd not in ("run", "on", "off", "toggle", "ask", "status", "quit", "add"):
         print(f"timetrack: unknown command '{cmd}'\n\n{USAGE}", file=sys.stderr, end="")
         return 2
 

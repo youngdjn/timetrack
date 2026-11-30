@@ -9,10 +9,11 @@ from gi.repository import Gio, GLib, Gtk  # noqa: E402
 
 from .app import APP_ID, POLL_SECONDS, STATE_FILE, open_path  # noqa: E402
 from .config import CONFIG_FILE, ConfigWatcher, ensure_config_file  # noqa: E402
+from .manual import overlaps  # noqa: E402
 from .report import format_report  # noqa: E402
 from .storage import StateStore  # noqa: E402
 from .tracker import Tracker  # noqa: E402
-from .ui import PromptWindow, ReportWindow, Tray  # noqa: E402
+from .ui import AddBlockWindow, PromptWindow, ReportWindow, Tray  # noqa: E402
 
 
 class TimetrackApp(Gtk.Application):
@@ -71,6 +72,13 @@ class TimetrackApp(Gtk.Application):
             self.tracker.ask_now()
             return 0
 
+        if cmd == "add":
+            if not running:
+                out("timetrack is not running; use `timetrack add PROJECT START END [DATE]`.\n")
+                return 1
+            self._show_add_block()
+            return 0
+
         if cmd == "status":
             if running:
                 t = self.tracker
@@ -98,6 +106,7 @@ class TimetrackApp(Gtk.Application):
         self.tray = Tray({
             "ask": self.tracker.ask_now,
             "toggle": lambda: self.tracker.set_enabled(not self.tracker.enabled),
+            "add_block": self._show_add_block,
             "report": self._show_report,
             "open_log": lambda: open_path(self.config.get().log_path),
             "open_config": lambda: open_path(CONFIG_FILE),
@@ -138,6 +147,12 @@ class TimetrackApp(Gtk.Application):
     def _on_stop(self):
         self.prompt_window = None
         self.tracker.stop_from_prompt()
+
+    def _show_add_block(self):
+        t = self.tracker
+        AddBlockWindow(self, t.projects(), t.last_project,
+                       check=lambda s, e: overlaps(t.log, s, e, t.state),
+                       on_add=lambda project, s, e: t.log.append(s, e, project))
 
     def _show_report(self):
         if self.report_window is not None:
