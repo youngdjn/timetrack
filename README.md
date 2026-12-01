@@ -18,7 +18,7 @@ cd timetrack
 
 The installer:
 
-* installs the needed system packages with apt if they're missing (`python3-gi`,
+* installs the needed system packages with apt if they're missing (`python3-gi`, `python3-gi-cairo`,
   `gir1.2-gtk-3.0`, `gir1.2-ayatanaappindicator3-0.1`) — this is the only step that uses `sudo`;
 * copies the app to `~/.local/lib/timetrack` and puts a `timetrack` command in `~/.local/bin`;
 * adds it to your login autostart and to the app grid, and starts it.
@@ -86,6 +86,32 @@ An end time earlier than the start is taken to be after midnight. Both the form 
 CLI warn you if the block overlaps time that's already logged, but still add it. Edit the
 CSV if you need to fix up overlaps.
 
+### Summary
+
+`timetrack summary` prints a breakdown for **today** and **this week** (weeks start on
+Monday). Each project gets one row with its hours, to the nearest tenth, and its share of
+the total:
+
+```text
+This week (since 2026-11-30)
+  Project          Hours     %
+  Forest model       8.0   62%
+  Meetings           3.0   23%
+  Grant proposal     1.2   10%
+  Teaching           0.8    6%
+  --------------  ------  ----
+  Total             13.0  100%
+```
+
+**Summary…** in the tray menu (or `timetrack summary --window`) opens the same two tables
+under a stacked bar chart. The chart has one bar per day for last week and this week,
+split by project, with each day's total on top. Hover over a bar for that day's
+breakdown. The 7 projects with the most time in those two weeks get their own colours,
+and any others are grouped as "Other". The window refreshes every minute while open.
+
+`timetrack report PERIOD` gives the same table for other periods (yesterday, last week,
+a month, a date range).
+
 ### Turning it on/off
 
 Use the tray menu (**Stop tracking** / **Resume tracking**), the **Stop tracking** button in
@@ -103,12 +129,14 @@ timetrack add             open the "Add time block" form
 timetrack add PROJECT START END [DATE]
                           log a block by hand (END = HH:MM or a duration like 45m)
 timetrack status          on/off, current project, time until next prompt
+timetrack summary         hours and % per project, today and this week
+timetrack summary --window   the same, plus a two-week stacked bar chart
 timetrack report [PERIOD] totals per project; PERIOD = today (default) | yesterday |
                           week | lastweek | month | all | YYYY-MM-DD | YYYY-MM-DD..YYYY-MM-DD
 timetrack quit            stop the tracker until next login (on/off mode is kept)
 ```
 
-The tray menu also has **Add time block…**, **Report…**, **Open log file** and **Edit settings**.
+The tray menu also has **Add time block…**, **Summary…**, **Open log file** and **Edit settings**.
 
 ## Configuration
 

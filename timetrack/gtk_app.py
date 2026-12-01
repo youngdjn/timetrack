@@ -10,10 +10,10 @@ from gi.repository import Gio, GLib, Gtk  # noqa: E402
 from .app import APP_ID, POLL_SECONDS, STATE_FILE, open_path  # noqa: E402
 from .config import CONFIG_FILE, ConfigWatcher, ensure_config_file  # noqa: E402
 from .manual import overlaps  # noqa: E402
-from .report import format_report  # noqa: E402
 from .storage import StateStore  # noqa: E402
 from .tracker import Tracker  # noqa: E402
-from .ui import AddBlockWindow, PromptWindow, ReportWindow, Tray  # noqa: E402
+from .summary_ui import SummaryWindow  # noqa: E402
+from .ui import AddBlockWindow, PromptWindow, Tray  # noqa: E402
 
 
 class TimetrackApp(Gtk.Application):
@@ -23,7 +23,7 @@ class TimetrackApp(Gtk.Application):
         self.tracker = None
         self.tray = None
         self.prompt_window = None
-        self.report_window = None
+        self.summary_window = None
         self.config = None
 
     # ---- command line (runs in the primary instance) -----------------------------
@@ -72,6 +72,13 @@ class TimetrackApp(Gtk.Application):
             self.tracker.ask_now()
             return 0
 
+        if cmd == "summary-window":
+            if not running:
+                out("timetrack is not running; use `timetrack summary` for the text version.\n")
+                return 1
+            self._show_summary()
+            return 0
+
         if cmd == "add":
             if not running:
                 out("timetrack is not running; use `timetrack add PROJECT START END [DATE]`.\n")
@@ -107,7 +114,7 @@ class TimetrackApp(Gtk.Application):
             "ask": self.tracker.ask_now,
             "toggle": lambda: self.tracker.set_enabled(not self.tracker.enabled),
             "add_block": self._show_add_block,
-            "report": self._show_report,
+            "summary": self._show_summary,
             "open_log": lambda: open_path(self.config.get().log_path),
             "open_config": lambda: open_path(CONFIG_FILE),
             "quit": self.quit_tracker,
@@ -154,16 +161,16 @@ class TimetrackApp(Gtk.Application):
                        check=lambda s, e: overlaps(t.log, s, e, t.state),
                        on_add=lambda project, s, e: t.log.append(s, e, project))
 
-    def _show_report(self):
-        if self.report_window is not None:
-            self.report_window.present()
+    def _show_summary(self):
+        if self.summary_window is not None:
+            self.summary_window.refresh()
+            self.summary_window.present()
             return
 
         def closed(*_):
-            self.report_window = None
-        self.report_window = ReportWindow(
-            self, lambda period: format_report(self.tracker.log, period, self.tracker.state))
-        self.report_window.connect("destroy", closed)
+            self.summary_window = None
+        self.summary_window = SummaryWindow(self, lambda: (self.tracker.log, self.tracker.state))
+        self.summary_window.connect("destroy", closed)
 
     def quit_tracker(self, *_):
         if self.tracker is not None:

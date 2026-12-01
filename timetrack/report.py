@@ -64,18 +64,48 @@ def fmt_duration(seconds: float) -> str:
     return f"{minutes // 60}:{minutes % 60:02d}"
 
 
-def format_report(log: TimeLog, period: str = "today", state: Optional[StateStore] = None) -> str:
-    start, end, label = period_range(period)
-    t = totals(log, start, end, state)
-    lines = [label, ""]
-    if not t:
+def format_breakdown(t: dict[str, float], label: str) -> str:
+    """One row per project: hours (nearest tenth) and percent of the period's total."""
+    lines = [label]
+    total = sum(t.values())
+    if total <= 0:
         lines.append("  (no time recorded)")
         return "\n".join(lines)
-    width = max(len(p) for p in t)
-    width = max(width, len("Total"))
+    width = max([len(p) for p in t] + [len("Total")])
+    lines.append(f"  {'Project':<{width}}  {'Hours':>6}  {'%':>4}")
     for project, secs in sorted(t.items(), key=lambda kv: kv[1], reverse=True):
-        lines.append(f"  {project:<{width}}  {fmt_duration(secs):>7}  ({secs / 3600:.2f} h)")
-    total = sum(t.values())
-    lines.append(f"  {'-' * width}  {'-' * 7}")
-    lines.append(f"  {'Total':<{width}}  {fmt_duration(total):>7}  ({total / 3600:.2f} h)")
+        lines.append(f"  {project:<{width}}  {secs / 3600:>6.1f}  {100 * secs / total:>3.0f}%")
+    lines.append(f"  {'-' * width}  {'-' * 6}  {'-' * 4}")
+    lines.append(f"  {'Total':<{width}}  {total / 3600:>6.1f}  100%")
     return "\n".join(lines)
+
+
+def format_report(log: TimeLog, period: str = "today", state: Optional[StateStore] = None) -> str:
+    start, end, label = period_range(period)
+    return format_breakdown(totals(log, start, end, state), label)
+
+
+def format_summary(log: TimeLog, state: Optional[StateStore] = None) -> str:
+    """Today and this week, one after the other."""
+    return "\n\n".join(format_report(log, p, state) for p in ("today", "week"))
+
+
+def daily_totals(log: TimeLog, first_day: date, days: int,
+                 state: Optional[StateStore] = None) -> list[tuple[date, dict[str, float]]]:
+    """Per-day project totals (seconds) for `days` days starting at `first_day`."""
+    segments = list(log.rows())
+    if state is not None and state["open_segment"]:
+        seg = state["open_segment"]
+        segments.append((seg["start"], seg.get("last_seen", seg["start"]), seg["project"]))
+    out = []
+    for i in range(days):
+        d = first_day + timedelta(i)
+        start = datetime.combine(d, time.min).timestamp()
+        end = datetime.combine(d + timedelta(1), time.min).timestamp()
+        day: dict[str, float] = defaultdict(float)
+        for s, e, project in segments:
+            overlap = min(e, end) - max(s, start)
+            if overlap > 0:
+                day[project] += overlap
+        out.append((d, dict(day)))
+    return out

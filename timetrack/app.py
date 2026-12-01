@@ -8,7 +8,7 @@ import sys
 
 from . import __version__
 from .config import CONFIG_FILE, STATE_DIR, ConfigWatcher, ensure_config_file
-from .report import PERIOD_HELP, format_report
+from .report import PERIOD_HELP, format_report, format_summary
 from .storage import StateStore, TimeLog
 
 APP_ID = "io.github.youngdjn.Timetrack"
@@ -29,7 +29,9 @@ Commands:
   add PROJECT START END [DATE]
                    log a block of time by hand, e.g. add Meeting 14:00 15:30
                    (END may be a duration like 45m; DATE defaults to today)
-  report [PERIOD]  total time per project; PERIOD = {PERIOD_HELP}
+  summary          hours and percent per project for today and this week
+  summary --window open the summary window with the two-week bar chart
+  report [PERIOD]  hours and percent per project; PERIOD = {PERIOD_HELP}
                    (default: today)
   quit             stop the background tracker (it restarts at next login)
   version          print the version
@@ -84,11 +86,21 @@ def main(argv=None) -> int:
     if cmd in ("version", "--version"):
         print(__version__)
         return 0
+    if cmd == "summary" and len(args) == 1:
+        cfg = ConfigWatcher(CONFIG_FILE).get()
+        print(format_summary(TimeLog(cfg.log_path), StateStore(STATE_FILE)))
+        return 0
+    if cmd == "summary":
+        if args[1] not in ("--window", "-w"):
+            print("usage: timetrack summary [--window]", file=sys.stderr)
+            return 2
+        cmd = "summary-window"
     if cmd == "report":
         return _report(args[1:])
     if cmd == "add" and len(args) > 1:
         return _add(args[1:])
-    if cmd not in ("run", "on", "off", "toggle", "ask", "status", "quit", "add"):
+    if cmd not in ("run", "on", "off", "toggle", "ask", "status", "quit", "add",
+                   "summary-window"):
         print(f"timetrack: unknown command '{cmd}'\n\n{USAGE}", file=sys.stderr, end="")
         return 2
 

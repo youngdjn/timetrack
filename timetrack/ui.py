@@ -425,36 +425,6 @@ class AddBlockWindow(Gtk.Window):
         return False
 
 
-class ReportWindow(Gtk.Window):
-    def __init__(self, app, make_text: Callable[[str], str]):
-        super().__init__(application=app, title="Timetrack report")
-        self.make_text = make_text
-        self.set_icon_name(APP_ICON)
-        self.set_default_size(460, 380)
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        box.set_border_width(10)
-        self.add(box)
-        combo = Gtk.ComboBoxText()
-        for key, label in [("today", "Today"), ("yesterday", "Yesterday"), ("week", "This week"),
-                           ("lastweek", "Last week"), ("month", "This month"), ("all", "All time")]:
-            combo.append(key, label)
-        combo.set_active_id("today")
-        combo.connect("changed", lambda c: self._update(c.get_active_id()))
-        box.pack_start(combo, False, False, 0)
-        self.view = Gtk.TextView(editable=False, cursor_visible=False, monospace=True)
-        self.view.set_left_margin(8)
-        self.view.set_top_margin(8)
-        sw = Gtk.ScrolledWindow()
-        sw.add(self.view)
-        box.pack_start(sw, True, True, 0)
-        self._update("today")
-        self.show_all()
-        self.present()
-
-    def _update(self, period):
-        self.view.get_buffer().set_text(self.make_text(period))
-
-
 class Tray:
     """Top-bar icon (AppIndicator / StatusNotifierItem). No-op if the library is missing."""
 
@@ -480,7 +450,7 @@ class Tray:
         self.toggle_item.connect("activate", lambda *_: actions["toggle"]())
         menu.append(self.toggle_item)
         menu.append(Gtk.SeparatorMenuItem())
-        for label, key in [("Add time block…", "add_block"), ("Report…", "report"),
+        for label, key in [("Add time block…", "add_block"), ("Summary…", "summary"),
                            ("Open log file", "open_log"),
                            ("Edit settings", "open_config")]:
             item = Gtk.MenuItem(label=label)

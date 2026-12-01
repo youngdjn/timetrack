@@ -8,7 +8,7 @@ BIN="$HOME/.local/bin"
 APPS="$HOME/.local/share/applications"
 AUTOSTART="$HOME/.config/autostart"
 
-PKGS=(python3-gi gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1)
+PKGS=(python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1)
 missing=()
 for p in "${PKGS[@]}"; do
   dpkg -s "$p" >/dev/null 2>&1 || missing+=("$p")
