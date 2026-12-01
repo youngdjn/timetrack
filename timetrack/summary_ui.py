@@ -169,6 +169,17 @@ class StackedDays(Gtk.DrawingArea):
                 cr.show_text(line)
             cr.select_font_face("Sans", 0, 0)
 
+        # Dashed divider between the two weeks, through the plot and the day labels.
+        x_div = round(LEFT + slot * 7 + week_gap / 2) + 0.5
+        cr.save()
+        cr.set_source_rgba(*ink, 0.35)
+        cr.set_line_width(1)
+        cr.set_dash([4, 4])
+        cr.move_to(x_div, TOP - 6)
+        cr.line_to(x_div, h - 4)
+        cr.stroke()
+        cr.restore()
+
         # Week captions.
         for k, caption in enumerate(("Last week", "This week")):
             x_mid = LEFT + slot * (3.5 + 7 * k) + slot * 0.5 + (week_gap if k else 0)
