@@ -52,11 +52,13 @@ class ProjectPicker(Gtk.Box):
     """
 
     def __init__(self, projects: list[str], default: Optional[str], none_label: Optional[str],
-                 on_activate: Callable[[], None], list_height: int = 200):
+                 on_activate: Callable[[], None], list_height: int = 200,
+                 click_submits: bool = True):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         self.projects = projects
         self.none_label = none_label
         self.on_activate = on_activate
+        self.click_submits = click_submits  # False: clicking a row only selects it
         self.tab_target = None  # widget that Tab jumps to from the entry
         self.default = default  # highlighted while the entry is empty
 
@@ -164,6 +166,9 @@ class ProjectPicker(Gtk.Box):
 
     def _on_row_activated(self, _lb, row):
         self.listbox.select_row(row)
+        if not self.click_submits:
+            self.entry.grab_focus_without_selecting()
+            return
         self.on_activate()
 
     def _activate(self, exact: bool):
@@ -220,7 +225,7 @@ class PromptWindow(Gtk.Window):
                            "Log the time from then until now to a project? (e.g. a meeting)")
             box.pack_start(lab, False, False, 0)
             self.away_picker = ProjectPicker(projects, None, "Don’t log away time",
-                                             self._submit, list_height=110)
+                                             self._submit, list_height=110, click_submits=False)
             box.pack_start(self.away_picker, False, False, 0)
             box.pack_start(Gtk.Separator(), False, False, 4)
 
@@ -345,7 +350,8 @@ class AddBlockWindow(Gtk.Window):
         title = Gtk.Label(xalign=0)
         title.set_markup("<b>Project</b>")
         box.pack_start(title, False, False, 0)
-        self.picker = ProjectPicker(projects, default, None, self._submit, list_height=150)
+        self.picker = ProjectPicker(projects, default, None, self._submit, list_height=150,
+                                    click_submits=False)
         box.pack_start(self.picker, True, True, 0)
 
         grid = Gtk.Grid(column_spacing=8, row_spacing=4)
